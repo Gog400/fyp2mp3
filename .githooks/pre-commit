@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Pre-commit hook: run the leak guard over staged changes.
+# Installed by setup-secrets.sh (sets core.hooksPath=.githooks).
+#
+# The guard is stdlib-only Python, so any interpreter works. We probe
+# python3 -> python -> py so the hook also runs on Windows (Git Bash) and on
+# machines where only the Windows launcher is installed.
+set -e
+ROOT="$(git rev-parse --show-toplevel)"
+
+# Prefer the repo's own venv when it exists (it is always a working Python).
+for py in "$ROOT/.venv/bin/python" "$ROOT/.venv/Scripts/python.exe" \
+          python3 python py; do
+  if command -v "$py" >/dev/null 2>&1; then
+    exec "$py" "$ROOT/scripts/commit-guard.py"
+  fi
+done
+
+echo "commit-guard: no Python interpreter found; skipping the leak scan." >&2
+exit 0

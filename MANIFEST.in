@@ -1,0 +1,31 @@
+# Files that ship in the sdist (the wheel gets the package + its web assets via
+# [tool.setuptools.package-data] in pyproject.toml).
+include README.md
+include SECURITY.md
+include config.example.yaml
+include requirements.txt
+include pyproject.toml
+include fyp2mp3.sh
+include fyp2mp3.cmd
+include run_tests.sh
+recursive-include src/fyp2mp3/web *
+recursive-include .agents *
+recursive-include scripts *.py *.sh
+recursive-include tests *.py *.mjs
+recursive-include tests/test_data *
+
+# Never ship local state or personal files, even if present in the tree.
+exclude config.yaml
+exclude config.local.yaml
+exclude cookies.txt
+exclude fyp2mp3.db
+exclude fyp2mp3.db-wal
+exclude fyp2mp3.db-shm
+prune expanded
+prune cache
+prune dist
+prune .venv
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude *.log
+global-exclude .DS_Store

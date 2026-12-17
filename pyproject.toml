@@ -1,0 +1,85 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fyp2mp3"
+version = "0.1.0"
+description = "Grow, tag and explore a local MP3 library from YouTube's recommendation engine — a CLI for agents and a local graph UI for you."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "fyp2mp3 contributors" }]
+keywords = [
+    "youtube", "mp3", "music", "recommendations", "discovery",
+    "yt-dlp", "metadata", "id3", "cli", "agent", "graph",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+]
+dependencies = [
+    "yt-dlp==2026.12.06",
+    "PyYAML>=6.0",
+    "mutagen>=1.47",
+    "PySocks>=1.7.1",
+    "Pillow>=10.0.0",   # square center-crop for cover/thumbnail art
+]
+
+[project.optional-dependencies]
+# The local web UI + REST API (FastAPI/uvicorn). Required by `fyp2mp3 web`.
+api = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+]
+# A bundled ffmpeg binary for machines that have none (fresh Windows boxes):
+# yt-dlp uses it for MP3 extraction + tag/cover embedding.
+ffmpeg = ["imageio-ffmpeg>=0.5"]
+# Everything a desktop user wants.
+all = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+    "imageio-ffmpeg>=0.5",
+]
+
+[project.scripts]
+fyp2mp3 = "fyp2mp3.cli:main"
+fyp2mp3-api = "fyp2mp3.api:main"
+fyp2mp3-web = "fyp2mp3.cli:web_main"
+
+[project.urls]
+Homepage = "https://github.com/Gog400/fyp2mp3"
+Source = "https://github.com/Gog400/fyp2mp3"
+Issues = "https://github.com/Gog400/fyp2mp3/issues"
+Documentation = "https://github.com/Gog400/fyp2mp3#readme"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The single-page frontend ships inside the package, so `pip install` serves the
+# UI with no source checkout and no build step.
+[tool.setuptools.package-data]
+fyp2mp3 = [
+    "web/*.html",
+    "web/*.js",
+    "web/*.svg",
+    "web/vendor/*.js",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "case_id: stable, unique identifier for a test case",
+    "case_desc: short description of what the test case verifies",
+    "e2e: end-to-end tests hitting real YouTube (need FYP2MP3_E2E=1)",
+]

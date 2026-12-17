@@ -1,0 +1,9 @@
+# Put seed YouTube links here, one per line. Lines starting with # are ignored.
+#
+# Used by:   fyp2mp3 find -f samples/seed_links.txt --json
+#
+# Any YouTube URL or 11-character video id works. The examples below are just
+# well-known public videos - replace them with music you actually like.
+
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+https://www.youtube.com/watch?v=aqz-KE-bpKQ

@@ -1,0 +1,23 @@
+# Line endings per platform: shell launchers must stay LF (they break with CRLF
+# on macOS/Linux), Windows batch files want CRLF, and everything else is normal
+# text. Binary fixtures are marked so git never rewrites them.
+*.sh            text eol=lf
+*.cmd           text eol=crlf
+*.bat           text eol=crlf
+*.py            text eol=lf
+*.js            text eol=lf
+*.mjs           text eol=lf
+*.html          text eol=lf
+*.css           text eol=lf
+*.md            text eol=lf
+*.yaml          text eol=lf
+*.yml           text eol=lf
+*.toml          text eol=lf
+*.json          text eol=lf
+*.mp3           binary
+*.jpg           binary
+*.jpeg          binary
+*.png           binary
+*.gif           binary
+*.woff          binary
+*.woff2         binary

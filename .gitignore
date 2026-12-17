@@ -1,0 +1,79 @@
+# --- Python / build artifacts ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.so
+build/
+dist/
+*.whl
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Virtualenvs / environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Local configuration & secrets (NEVER commit these) ---
+config.yaml
+config.local.yaml
+*.config.yaml
+cookies.txt
+*cookies*.txt
+*.env
+.env*
+.envrc
+secrets.*
+secret.*
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+apikey*
+token*
+*_token.json
+oauth*.json
+
+# --- Persistent SQLite graph database (local state, never commit) ---
+fyp2mp3.db
+*.db
+*.db-wal
+*.db-shm
+
+# --- YT-dlp / browser session artifacts ---
+/downloads/
+expanded/
+expanded.json
+candidates.json
+*.part
+*.ytdl
+*.info.json
+
+# --- Output / reports / logs (may contain scraped or personal data) ---
+/tests/reports/
+*.log
+logs/
+tmp/
+
+# --- Tooling ---
+/.opencode
+.claude/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+cache/
+
+# --- Local scratch (test/release harnesses, throwaway venvs) ---
+.uitest/
+.eggs/

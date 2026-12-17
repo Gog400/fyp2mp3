@@ -1,0 +1,52 @@
+# gitleaks configuration for fyp2mp3.
+# Used with the stronger secrets scanner:
+#   gitleaks git add-pre-commit -s .gitleaks.toml   (after installing gitleaks)
+# Custom rules currently use gitleaks' default rule set plus a couple tailored
+# to this project (cookie/session tokens, proxy credentials).
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known-safe files and test fixtures"
+files = [
+  "config.example.yaml",
+  "config.example.yml",
+  "commit-guard.py",
+  "SECURITY.md",
+  "setup-secrets.sh",
+  ".gitleaks.toml",
+  "README.md",
+]
+# Loopback / private / documentation ranges are never a leak.
+ips = [
+  "127.0.0.1",
+  "::1",
+  "0.0.0.0",
+  "10.0.0.0/8",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "169.254.0.0/16",
+  "100.64.0.0/10",
+  "192.0.2.0/24",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+]
+# Placeholder email domains.
+regexes = [
+  "@example\\.com$",
+  "@example\\.org$",
+  "@users\\.noreply\\.github\\.com$",
+]
+
+[[rules]]
+id = "youtube-session-cookie"
+description = "YouTube / Google session cookies that expose a signed-in profile"
+regex = '''\b(NID|HSID|SSID|SID|__Secure-1PSID)-?[A-Za-z0-9_\-]{10,}\b'''
+secretGroup = 1
+
+[[rules]]
+id = "proxy-url-with-credentials"
+description = "SOCKS/HTTP proxy URL that embeds a username:password route"
+regex = '''(?:socks[45]?|https?)://[^/@\s]+:[^/@\s]+@[0-9]{1,3}(\.[0-9]{1,3}){3}'''
+secretGroup = 0

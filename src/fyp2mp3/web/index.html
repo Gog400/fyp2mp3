@@ -1,0 +1,1503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fyp2mp3 — recommendation graph</title>
+  <!-- Blue ◆ favicon, matching the app's "fyp2mp3◆graph" logo mark. -->
+  <link rel="icon"
+        href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Crect%20x='3.5'%20y='3.5'%20width='9'%20height='9'%20rx='2'%20transform='rotate(45%208%208)'%20fill='%231783ff'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #101418;
+      --panel: #171d24;
+      --panel2: #1d242d;
+      --border: #2a323c;
+      --text: #e8e6e3;
+      --dim: #9aa4af;
+      --faint: #5c6774;
+      --accent: #1783ff;
+      --ok: #60c42d;
+      --warn: #db9d0d;
+      --bad: #f46649;
+      --multi: #b06cf2;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+    button { font: inherit; cursor: pointer; }
+
+    /* ---- top bar -------------------------------------------------------- */
+    #topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 46px;
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 30;
+    }
+    #topbar .logo { font-weight: 700; letter-spacing: .3px; }
+    #topbar .logo span { color: var(--accent); }
+    #topbar .stats { color: var(--dim); font-size: 12px; margin-left: auto; }
+    #topbar button {
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 12px;
+    }
+    #topbar button:hover { border-color: var(--accent); color: #fff; }
+    /* GitHub link in the top bar (replaced the removed "Expand roots" button).
+       Same box as the topbar buttons — identical padding and a fixed height
+       matching the Refresh button's rendered height (~32px on this line
+       height), with the Invertocat mark centered inside. */
+    #topbar .btn-gh {
+      display: inline-flex; align-items: center;
+      height: 32px;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 12px;
+    }
+    #topbar .btn-gh img { height: 16px; width: auto; display: block; }
+    #topbar .btn-gh:hover { border-color: var(--accent); }
+    #status { color: var(--dim); font-size: 12px; max-width: 34ch;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ---- session tab bar ------------------------------------------------- */
+    #tabbar-row {
+      position: fixed; top: 46px; left: 0; right: 0; height: 34px;
+      display: flex; align-items: stretch;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 29;
+      padding: 0 8px; gap: 4px;
+    }
+    #tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto;
+            scrollbar-width: none; }
+    #tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      display: flex; align-items: center; gap: 6px;
+      padding: 0 10px 0 12px;
+      background: transparent; color: var(--dim);
+      border: 1px solid transparent; border-bottom: none;
+      border-radius: 7px 7px 0 0;
+      cursor: pointer; user-select: none; white-space: nowrap;
+      font-size: 12.5px;
+    }
+    .tab:hover { color: var(--text); background: var(--panel2); }
+    .tab.active {
+      color: #fff; background: var(--bg);
+      border-color: var(--border);
+      position: relative;
+    }
+    .tab.active::after {  /* blend the tab into the canvas below */
+      content: ''; position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 1px; background: var(--bg);
+    }
+    .tab .title { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+    .tab .title input {
+      font: inherit; color: var(--text); background: var(--panel2);
+      border: 1px solid var(--accent); border-radius: 4px;
+      width: 16ch; padding: 1px 4px; outline: none;
+    }
+    .tab .close {
+      border: none; background: none; color: var(--faint);
+      font-size: 13px; padding: 0 2px; line-height: 1; border-radius: 4px;
+    }
+    .tab .close:hover { color: #fff; background: #2c3540; }
+    #btn-new-tab {
+      align-self: center;
+      background: none; border: 1px dashed var(--border); color: var(--dim);
+      border-radius: 6px; width: 26px; height: 24px; font-size: 15px;
+      line-height: 1;
+    }
+    #btn-new-tab:hover { color: #fff; border-color: var(--accent); }
+    #btn-sessions {
+      align-self: center; margin-left: auto;
+      background: none; border: 1px solid var(--border); color: var(--dim);
+      border-radius: 6px; height: 24px; padding: 0 8px; font-size: 12px;
+    }
+    #btn-sessions:hover { color: #fff; border-color: var(--accent); }
+
+    /* ---- popovers (new tab / stored sessions) ---------------------------- */
+    .popover {
+      position: fixed; z-index: 40;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.5);
+      display: none; width: 320px;
+    }
+    .popover.show { display: block; }
+    .popover .ph {
+      padding: 8px 12px; font-weight: 600; font-size: 13px;
+      border-bottom: 1px solid var(--border);
+    }
+    .popover .pb { padding: 10px 12px; }
+    .popover .choice {
+      display: flex; align-items: center; gap: 10px;
+      width: 100%; text-align: left;
+      background: none; border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); padding: 9px 12px; margin-bottom: 8px;
+    }
+    .popover .choice:hover { border-color: var(--accent); background: var(--panel2); }
+    .popover .choice .ic { font-size: 16px; width: 20px; text-align: center; }
+    .popover .choice .t { font-size: 12.5px; }
+    .popover .choice .t small { display: block; color: var(--dim); }
+    .popover input[type=text] {
+      width: 100%; font: inherit; font-size: 13px;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 7px 10px; outline: none;
+    }
+    .popover input[type=text]:focus { border-color: var(--accent); }
+    .popover .hint { color: var(--faint); font-size: 11px; margin: 4px 0 8px; }
+    .popover .row { display: flex; gap: 8px; }
+    .popover .go {
+      flex: 1; background: var(--accent); border: none; color: #fff;
+      border-radius: 6px; padding: 7px 0;
+    }
+    .popover .go:disabled { opacity: .5; cursor: default; }
+    .popover .back {
+      background: var(--panel2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 7px 12px;
+    }
+    .popover .err { color: var(--bad); font-size: 12px; margin-top: 6px;
+                    min-height: 15px; }
+    /* stored-sessions list */
+    .sess-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 6px; cursor: pointer;
+      color: var(--text); font-size: 13px;
+    }
+    .sess-item:hover { background: var(--panel2); }
+    /* the currently active session gets a darker, recessed highlight */
+    .sess-item.active { background: #121821; }
+    .sess-item.active .name { color: #fff; }
+    .sess-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis;
+                       white-space: nowrap; }
+    .sess-item .meta { color: var(--faint); font-size: 11px; }
+    .sess-item .state-tag { font-size: 10px; padding: 1px 6px;
+                            border-radius: 8px; background: var(--panel2);
+                            color: var(--dim); }
+    .sess-item .state-tag.open { color: var(--ok); }
+    .sess-item .del {
+      border: none; background: none; color: var(--faint);
+      padding: 0 4px; border-radius: 4px; font-size: 13px;
+    }
+    .sess-item .del:hover { color: var(--bad); }
+    /* the only session / only open tab cannot be deleted — muted, no hover */
+    .sess-item .del[disabled] { color: #3a424d; cursor: default; }
+    .sess-item .del[disabled]:hover { color: #3a424d; }
+    .sess-empty { color: var(--faint); font-size: 12px; padding: 10px; }
+
+    /* ---- settings modal (centered, dimmed backdrop) --------------------- */
+    #btn-settings {
+      background: var(--panel2); color: var(--dim);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 10px; font-size: 14px; line-height: 1;
+    }
+    #btn-settings:hover { border-color: var(--accent); color: #fff; }
+    #settings-backdrop {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(8, 11, 14, .62);
+      display: none;
+    }
+    #settings-backdrop.show { display: block; }
+    /* ---- export modal (session JSON export; mirrors the settings modal) -- */
+    #export-backdrop {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(8, 11, 14, .62);
+      display: none;
+    }
+    #export-backdrop.show { display: block; }
+    #export-modal {
+      position: fixed; z-index: 80;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(520px, calc(100vw - 48px));
+      max-height: min(680px, calc(100vh - 64px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+      display: none;
+      overflow: hidden;
+    }
+    #export-modal.show { display: block; }
+    #export-modal .xm-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    #export-modal .xm-title { font-weight: 700; font-size: 14px; }
+    #export-modal .xm-close {
+      margin-left: auto; background: none; border: none;
+      color: var(--dim); font-size: 17px; padding: 0 6px; border-radius: 5px;
+    }
+    #export-modal .xm-close:hover { color: #fff; background: #2c3540; }
+    #export-modal .xm-body { padding: 14px 16px; }
+    #export-modal .xm-session {
+      color: var(--dim); font-size: 12px; margin-bottom: 12px;
+    }
+    #export-modal .xm-session b { color: var(--text); }
+    #export-modal .xm-opt {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 9px 10px; margin-bottom: 8px;
+      border: 1px solid var(--border); border-radius: 9px;
+      background: rgba(26, 33, 41, .55); cursor: pointer;
+    }
+    #export-modal .xm-opt:hover { border-color: var(--accent); }
+    #export-modal .xm-opt input { margin-top: 2px; }
+    #export-modal .xm-opt .t { font-size: 12.5px; }
+    #export-modal .xm-opt .d { color: var(--faint); font-size: 11px; margin-top: 2px; }
+    #export-modal .xm-summary {
+      color: var(--faint); font-size: 11.5px; margin: 4px 0 0;
+      min-height: 16px;
+    }
+    #export-modal .xm-summary.error { color: var(--bad); }
+    #export-modal .xm-foot {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel2);
+      border-top: 1px solid var(--border);
+    }
+    #export-modal .xm-foot .spacer { flex: 1; }
+    #export-modal button.xm-ghost {
+      background: var(--panel); border: 1px solid var(--border);
+      color: var(--text); border-radius: 7px; font-size: 12.5px; padding: 8px 14px;
+    }
+    #export-modal button.xm-ghost:hover { border-color: var(--accent); color: #fff; }
+    #export-modal button.xm-primary {
+      background: var(--accent); border: 1px solid var(--accent); color: #fff;
+      border-radius: 7px; font-size: 12.5px; font-weight: 700; padding: 8px 16px;
+    }
+    #export-modal button.xm-primary:hover { filter: brightness(1.08); }
+    #export-modal button.xm-primary:disabled { opacity: .45; cursor: default;
+                                               filter: none; }
+    #settings-modal {
+      position: fixed; z-index: 80;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(680px, calc(100vw - 48px));
+      max-height: min(720px, calc(100vh - 64px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+      display: none;
+      overflow: hidden;
+    }
+    #settings-modal.show { display: block; }
+    #settings-modal .sm-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    #settings-modal .sm-title { font-weight: 700; font-size: 14px; }
+    #settings-modal .sm-close {
+      margin-left: auto; background: none; border: none;
+      color: var(--dim); font-size: 17px; padding: 0 6px; border-radius: 5px;
+    }
+    #settings-modal .sm-close:hover { color: #fff; background: #2c3540; }
+    #settings-modal .sm-body { overflow-y: auto; max-height: calc(min(720px, 100vh - 64px) - 118px); padding: 4px 16px 14px; }
+    /* hide the scrollbar in the settings body (wheel/touch scrolling still
+       works); same treatment the session tab bar already uses */
+    #settings-modal .sm-body { scrollbar-width: none; }
+    #settings-modal .sm-body::-webkit-scrollbar { display: none; }
+    #settings-modal .sm-section { margin: 12px 0; }
+    #settings-modal .sec-title {
+      font-weight: 700; font-size: 12.5px; color: var(--accent);
+      margin-bottom: 3px;
+    }
+    #settings-modal .sec-help { color: var(--faint); font-size: 11px; margin-bottom: 10px; }
+    #settings-modal .sm-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 10px; margin: 6px 0;
+      background: rgba(255, 255, 255, .02);
+      border: 1px solid transparent; border-radius: 8px;
+    }
+    #settings-modal .sm-row:hover { border-color: var(--border); }
+    #settings-modal .sm-row .k {
+      font-size: 12.5px; color: var(--text); min-width: 210px; flex: 1;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #settings-modal .sm-row .k small { display: block; color: var(--faint); font-size: 10.5px; max-width: 320px; }
+    #settings-modal .sm-row input[type=number],
+    #settings-modal .sm-row input[type=text] {
+      width: 150px; font: inherit; font-size: 12.5px;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 8px; outline: none; text-align: right;
+    }
+    #settings-modal .sm-row input:focus { border-color: var(--accent); }
+    #settings-modal .sm-row input[type=text] { text-align: left; width: 190px; }
+    #settings-modal .sm-row input.invalid { border-color: var(--bad); }
+    /* Hide the native up/down spin controls (Chromium/WebKit) so they never
+       overlap the number on hover. Firefox has no spinner at all. No extra
+       right padding is added — number and align-right text inputs share the
+       same 8px right inset so every numeric line sits flush like Download
+       speed cap. */
+    #settings-modal .sm-row input[type=number]::-webkit-inner-spin-button,
+    #settings-modal .sm-row input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      appearance: none;
+      margin: 0;
+    }
+    /* Right-aligned text knobs (schema `align: "right"`, e.g. Download speed
+       cap "1M"): match the number inputs' width + alignment. */
+    #settings-modal .sm-row input[type=text].align-right {
+      text-align: right;
+      width: 150px;
+    }
+    #settings-modal .sm-row input[type=checkbox] {
+      width: 18px; height: 18px; accent-color: var(--accent);
+    }
+    #settings-modal .sm-row .sm-browse {
+      border: 1px solid var(--border); background: var(--panel2); color: var(--dim);
+      font-size: 13px; border-radius: 6px; padding: 4px 8px; line-height: 1;
+    }
+    #settings-modal .sm-row .sm-browse:hover {
+      color: var(--accent); border-color: var(--accent);
+    }
+    #settings-modal .sm-unit { color: var(--faint); font-size: 11px; }
+    /* live tip: the effective inter-download pause (base ± jitter) */
+    #settings-modal .sm-delay-tip {
+      margin: 2px 0 4px; padding: 6px 10px;
+      color: var(--dim); font-size: 11px; line-height: 1.45;
+      background: rgba(23, 131, 255, .08);
+      border: 1px solid rgba(23, 131, 255, .28);
+      border-radius: 7px;
+    }
+    /* library scan paths ------------------------------------------------ */
+    #lib-paths { display: flex; flex-direction: column; gap: 6px; }
+    .lib-row {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--panel2); border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .lib-row .lp-input {
+      flex: 1; min-width: 0; font: inherit; font-size: 12px;
+      background: transparent; color: var(--text);
+      border: none; padding: 7px 10px; outline: none; border-radius: 8px;
+    }
+    .lib-row .lp-input:focus { border: 1px solid var(--accent); }
+    .lib-row .lp-tag { color: var(--faint); font-size: 10px; padding: 0 4px;
+                       white-space: nowrap; }
+    .lib-row .lp-rm {
+      border: none; background: none; color: var(--faint);
+      font-size: 14px; padding: 4px 8px; border-radius: 6px; line-height: 1;
+    }
+    .lib-row .lp-rm:hover { color: var(--bad); background: #2c2430; }
+    .lib-row .lp-browse {
+      border: none; background: none; color: var(--faint);
+      font-size: 13px; padding: 4px 6px; border-radius: 6px; line-height: 1;
+    }
+    .lib-row .lp-browse:hover { color: var(--accent); background: #1d2a38; }
+    .lib-row.default {
+      border-color: #2f3a46; background: #1b2230;
+    }
+    .lib-row.default .lp-input { color: var(--dim); }
+    /* ghost / shadow "+ add path" slot ---------------------------------- */
+    #lib-ghost {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px;
+      border: 1px dashed #3b4552; border-radius: 8px;
+      background: rgba(255, 255, 255, .025); color: var(--faint);
+      font-size: 12px; padding: 7px 10px; cursor: pointer;
+    }
+    #lib-ghost:hover { border-color: var(--accent); color: var(--dim); }
+    #lib-ghost .plus { font-size: 13px; }
+    /* resync button + result --------------------------------------------- */
+    #sm-resync {
+      background: var(--accent); border: 1px solid var(--accent);
+      color: #fff; border-radius: 7px; font-size: 12px;
+      padding: 7px 14px; margin-top: 10px;
+    }
+    #sm-resync:disabled { opacity: .5; cursor: default; }
+    #sm-resync-result { color: var(--dim); font-size: 11.5px; margin-top: 6px; }
+    #sm-resync-result.error { color: var(--bad); }
+    /* manual artist recovery (Graph section): matches the Resync action ----- */
+    .sm-artist-fix { margin-top: 4px; }
+    #sm-artist-enrich {
+      background: var(--accent); border: 1px solid var(--accent);
+      color: #fff; border-radius: 7px; font-size: 12px;
+      padding: 7px 14px; margin-top: 10px;
+    }
+    #sm-artist-enrich:hover:not(:disabled) { filter: brightness(1.08); }
+    #sm-artist-enrich:disabled { opacity: .5; cursor: default; }
+    #sm-artist-note { color: var(--dim); font-size: 11.5px; margin-top: 6px; }
+    #sm-artist-note b { color: var(--accent); font-weight: 700; }
+    #sm-artist-note.error { color: var(--bad); }
+    /* data management ----------------------------------------------------- */
+    #sm-clear {
+      background: #3a1d1a; border: 1px solid var(--bad); color: var(--bad);
+      border-radius: 7px; font-size: 12.5px; padding: 8px 14px;
+    }
+    #sm-clear:hover { background: #4a2420; color: #ff8b76; }
+    /* footer: save state + restore defaults ------------------------------ */
+    #settings-modal .sm-foot {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel2);
+      border-top: 1px solid var(--border);
+    }
+    #sm-save-state { color: var(--faint); font-size: 11.5px; flex: 1; }
+    #sm-save-state.saving { color: var(--warn); }
+    #sm-save-state.saved { color: var(--ok); }
+    #sm-save-state.error { color: var(--bad); }
+    #sm-restore {
+      background: var(--panel); border: 1px solid var(--border);
+      color: var(--text); border-radius: 7px; font-size: 12px; padding: 7px 14px;
+    }
+    #sm-restore:hover { border-color: var(--warn); color: var(--warn); }
+
+/* ---- graph canvas ---------------------------------------------------- */
+    #container {
+      position: absolute; top: 80px; bottom: 0; left: 0; right: 0;
+      background:
+        radial-gradient(circle at 1px 1px, #1d242d 1px, transparent 0) 0 0/28px 28px,
+        var(--bg);
+    }
+    #hint {
+      position: absolute; left: 14px; bottom: 12px;
+      color: #55606c; font-size: 12px; z-index: 5; pointer-events: none;
+    }
+    /* ---- selection tool (floating pill; appears near the bottom edge) --------- */
+    #sel-float {
+      position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(26, 33, 41, .55);
+      border: 1px solid rgba(90, 100, 112, .45);
+      border-radius: 999px;
+      padding: 5px 14px;
+      z-index: 45;
+      opacity: 0; pointer-events: none;
+      transition: opacity .16s;
+      box-shadow: none;
+    }
+    #sel-float.visible { opacity: 1; pointer-events: auto; }
+    /* folded state: remove the pill from the layout entirely so closing the
+       tool never leaves a fading "0 nodes selected" residue behind */
+    #sel-float.hidden { display: none; }
+    #sel-float.active {
+      border-color: var(--multi);
+      box-shadow: 0 0 0 1px rgba(176, 108, 242, .35);
+    }
+    #sel-float .sf-main {
+      display: flex; align-items: center; gap: 7px;
+      background: none; border: none; color: var(--text);
+      cursor: pointer; padding: 0;
+    }
+    #sel-float .sf-icon { color: var(--multi); font-size: 15px; line-height: 1; }
+    #sel-float .sf-num { font-weight: 700; font-size: 13px; line-height: 1; }
+    #sel-float .sf-label { color: var(--dim); font-size: 10px; line-height: 1; }
+    #sel-float .sf-actions { display: flex; gap: 6px; margin-left: 4px; }
+    #sel-float .sf-actions button {
+      position: relative;
+      background: rgba(23, 29, 36, .85); border: 1px solid var(--border);
+      color: var(--text); border-radius: 999px; font-size: 11.5px; padding: 4px 10px;
+    }
+    /* Counter bubble at the upper-right corner of Add to Queue / Expand nodes:
+       no outline/border — a semi-transparent glass sphere "cut into" the flat
+       button, puffed from the inside with a radial highlight + inset shadows
+       so the +N stays readable. */
+    #sel-float .sf-actions button .sf-bump {
+      position: absolute; top: -10px; right: -10px;
+      display: none; align-items: center; justify-content: center;
+      min-width: 19px; height: 19px; padding: 0 4px 1.5px;
+      border: none; outline: none; border-radius: 999px;
+      font-size: 9.5px; font-weight: 800; line-height: 1;
+      letter-spacing: .15px; color: #fff;
+      background:
+        radial-gradient(circle at 34% 26%,
+          rgba(255, 255, 255, .58) 0%,
+          rgba(255, 255, 255, .16) 24%,
+          rgba(255, 255, 255, 0) 48%),
+        rgba(20, 24, 30, .42);
+      /* The sphere keeps its own body even when the blurred backdrop is
+         suspended during a canvas pan (body.is-panning), so the +N badge never
+         turns into a clear/transparent bubble. */
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .18),
+        0 1px 3px rgba(0, 0, 0, .28);
+      text-shadow: 0 1px 1px rgba(0, 0, 0, .55);
+      pointer-events: none;
+    }
+    #sel-float .sf-actions button .sf-bump.show { display: flex; }
+    #sel-float .sf-actions button.primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    #sel-float .sf-actions button[disabled] { opacity: .38; cursor: default; }
+    #sel-float .sf-actions button:hover:not(:disabled) {
+      border-color: var(--accent); color: #fff;
+    }
+    /* During active pan/zoom gestures (body.is-panning set by app.js) suspend
+       expensive backdrop-filter compositing over the graph canvas; restored on
+       idle as soon as the gesture ends. The tiny +N counter bubbles are NOT
+       suspended: their blur is what makes them read as glass, and at 19px they
+       cost nothing to composite. */
+    body.is-panning #search-bar,
+    body.is-panning #setup-overlay .so-card {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    /* Grabbing hand for the duration of a canvas pan (body class set by the
+       pan gesture in app.js). !important beats any cursor G6 re-applies to the
+       canvas mid-gesture. */
+    body.is-canvas-grabbing #container,
+    body.is-canvas-grabbing #container canvas { cursor: grabbing !important; }
+    #hint-sel {
+      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+      color: #55606c; font-size: 12px; z-index: 5; pointer-events: none;
+    }
+
+    /* ---- search overlay (ctrl+f / F focus-find): macOS-style glass bar -- */
+    #search-overlay {
+      position: fixed; inset: 0; z-index: 60;
+      display: none;
+      align-items: center; justify-content: center;
+      padding: 0 24px;
+      background: rgba(8, 11, 14, .28);
+    }
+    #search-overlay.show { display: flex; }
+    #search-bar {
+      width: min(560px, calc(100vw - 48px));
+      background: rgba(28, 36, 46, .62);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid rgba(160, 180, 200, .28);
+      border-radius: 14px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, .5),
+                  inset 0 1px 0 rgba(255, 255, 255, .10);
+      overflow: hidden;
+    }
+    #search-bar .sb-field {
+      display: flex; align-items: center; gap: 10px;
+      padding: 11px 14px;
+    }
+    #search-bar .sb-icon { color: var(--dim); font-size: 15px; line-height: 1; }
+    #search-bar input {
+      flex: 1; min-width: 0; background: transparent; border: none;
+      outline: none; color: var(--text); font: inherit; font-size: 14px;
+    }
+    #search-bar input::placeholder { color: #7c8794; }
+    #search-bar .sb-hint {
+      color: var(--faint); font-size: 10.5px; white-space: nowrap;
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 1px 5px; line-height: 1.5;
+    }
+    #search-bar .sb-list {
+      /* Show exactly 5 result rows; every extra match stays reachable by
+         scrolling (the search has no 5-result cap). */
+      max-height: 241px; overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(140, 155, 170, .45) transparent;
+      border-top: 1px solid rgba(160, 180, 200, .16);
+    }
+    #search-bar .sb-list::-webkit-scrollbar { width: 7px; display: block; }
+    #search-bar .sb-list::-webkit-scrollbar-thumb {
+      background: rgba(140, 155, 170, .45); border-radius: 4px;
+    }
+    #search-bar .sb-list::-webkit-scrollbar-track { background: transparent; }
+    #search-bar .sb-item {
+      display: flex; align-items: center; gap: 10px;
+      height: 48px; padding: 8px 14px; cursor: pointer;
+      border-left: 2px solid transparent;
+    }
+    #search-bar .sb-item.active,
+    #search-bar .sb-item:hover {
+      background: rgba(23, 131, 255, .16);
+      border-left-color: var(--accent);
+    }
+    #search-bar .sb-item .art {
+      width: 30px; height: 30px; border-radius: 5px; object-fit: cover;
+      background: #0c0f13; flex: 0 0 auto;
+    }
+    #search-bar .sb-item .t { min-width: 0; flex: 1; }
+    #search-bar .sb-item .tt {
+      font-size: 12.5px; color: var(--text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #search-bar .sb-item .ar {
+      font-size: 10.5px; color: var(--dim);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #search-bar .sb-item .st {
+      font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 7px;
+      flex: 0 0 auto;
+    }
+    #search-bar .sb-item .st.downloaded { background: #1c3317; color: var(--ok); }
+    #search-bar .sb-item .st.previously_seen { background: #33301a; color: var(--warn); }
+    #search-bar .sb-item .st.blacklisted { background: #381c19; color: var(--bad); }
+    #search-bar .sb-empty { color: var(--faint); font-size: 12px; padding: 11px 14px; }
+
+    /* ---- download queue panel (floating right dock, collapsible) ------------- */
+    #queue-panel {
+      position: fixed; top: 128px; right: 48px; z-index: 24;
+      width: 288px;
+      background: rgba(23, 29, 36, .97);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 14px 34px rgba(0,0,0,.42);
+    }
+    #queue-panel .qp-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px; background: var(--panel2);
+      cursor: pointer; user-select: none;
+      border-radius: 12px;    /* collapsed: fully rounded pill-like head */
+    }
+    #queue-panel.expanded .qp-head { border-radius: 12px 12px 0 0; }
+    #queue-panel .qp-head:hover { background: #202833; }
+    #queue-panel .qp-title { font-weight: 700; font-size: 12.5px; }
+    #queue-panel .qp-counts {
+      display: flex; align-items: center; gap: 7px; margin-left: auto;
+    }
+    #queue-panel .qp-counts .c {
+      font-weight: 700; font-size: 12.5px; line-height: 1; min-width: 14px;
+      text-align: center;
+    }
+    #queue-panel .qp-counts .c.ok { color: var(--ok); }        /* success */
+    #queue-panel .qp-counts .c.queued { color: #9aa4af; }      /* grey-ish */
+    #queue-panel .qp-counts .c.fail { color: var(--bad); }     /* failed */
+    #queue-panel .qp-arrow { color: var(--dim); font-size: 11px; }
+    #queue-panel .qp-spinner {
+      width: 13px; height: 13px; border-radius: 50%;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      animation: spin .7s linear infinite;
+      display: none; pointer-events: none;
+    }
+    #queue-panel.downloading .qp-spinner { display: inline-block; }
+    #queue-panel .qp-body { display: none; border-top: 1px solid var(--border);
+      border-radius: 0 0 12px 12px; }
+    #queue-panel.expanded .qp-body { display: block; }
+    /* scheduler-yield hint: why the queue briefly pauses between tracks */
+    #qp-sched-hint {
+      display: none;
+      margin: 6px 10px 0;
+      padding: 5px 8px;
+      font-size: 11px;
+      color: #9aa4af;
+      background: rgba(255, 255, 255, .04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    #queue-panel .qp-controls {
+      display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    }
+    #queue-panel .qp-controls button {
+      flex: 1; background: var(--panel); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; font-size: 11.5px; padding: 4px 0;
+      white-space: nowrap;
+    }
+    #queue-panel .qp-controls button:hover { border-color: var(--accent); color: #fff; }
+    #queue-panel .qp-controls button.cancel { color: var(--bad); }
+    #queue-panel .qp-controls button.cancel:hover { border-color: var(--bad); }
+    #queue-panel .qp-controls button.retry { color: var(--warn); }
+    #queue-panel .qp-controls button.retry:hover { border-color: var(--warn); }
+    #queue-panel .qp-controls button.resume { border-color: var(--warn); color: var(--warn); }
+    #queue-panel .qp-controls button.toggle { flex: 2; }
+    #queue-panel .qp-controls button.finder {
+      flex: 0 0 auto; margin-left: auto; padding: 4px 9px;
+    }
+    #queue-panel .qp-controls button[disabled] { opacity: .35; cursor: default; }
+    #queue-panel .qp-controls button[disabled]:hover {
+      border-color: var(--border); color: var(--text);
+    }
+    /* the 📁↓ destination picker is a compact SQUARE icon button (no flex
+       stretch) so the controls row has room for the retry (↻) button next to
+       it — same footprint as the 🗁 finder button */
+    #queue-panel .qp-controls button.dest {
+      flex: 0 0 auto; width: 28px; height: 28px;
+      padding: 0; text-align: center; font-size: 12px; line-height: 1;
+    }
+    /* the destination picker row (revealed by 📁↓) */
+    #queue-panel .qp-dest {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-top: 1px solid var(--border);
+    }
+    #queue-panel .qp-dest input {
+      flex: 1; font: inherit; font-size: 11.5px;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; outline: none; min-width: 0;
+    }
+    #queue-panel .qp-dest input:focus { border-color: var(--accent); }
+    #queue-panel .qp-dest button {
+      background: var(--accent); border: 1px solid var(--accent);
+      color: #fff; border-radius: 6px; font-size: 11px; padding: 4px 10px;
+    }
+    #queue-panel .qp-dest button:disabled { opacity: .5; cursor: default; }
+    #queue-panel .qp-filters {
+      display: flex; gap: 6px; padding: 6px 10px;
+      border-top: 1px solid var(--border);   /* separates buttons from filters */
+    }
+    #queue-panel .qp-filters .qp-filter {
+      background: transparent; border: 1px solid var(--border);
+      color: var(--dim); border-radius: 8px; font-size: 10.5px; padding: 2px 8px;
+    }
+    #queue-panel .qp-filters .qp-filter.active { color: #fff; border-color: var(--accent); }
+    #queue-panel .qp-list {
+      max-height: 300px; overflow-y: auto;
+      border-top: 1px solid var(--border); padding: 3px 4px;
+      background: rgba(12, 16, 20, .82);      /* records area: noticeably darker */
+      /* hide the scrollbar visually (same treatment the session tab bar and
+         settings body use) while keeping overflow-y:auto — scrolling is
+         wheel/touch only, and app.js drives the wheel explicitly because a
+         hidden-slider element is not always a compositor scroll target */
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #queue-panel .qp-list::-webkit-scrollbar { display: none; }
+    #queue-panel .qp-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 6px; cursor: pointer;
+    }
+    #queue-panel .qp-item:hover { background: var(--panel2); }
+    #queue-panel .qp-item .t { flex: 1; overflow: hidden; min-width: 0; }
+    #queue-panel .qp-item .title { font-size: 12px; color: var(--text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #queue-panel .qp-item .artist { font-size: 10.5px; color: var(--faint);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #queue-panel .qp-item .stat { font-size: 10px; padding: 1px 7px;
+      border-radius: 8px; font-weight: 600; white-space: nowrap; }
+    #queue-panel .qp-item .stat.pending { background: #24303c; color: var(--dim); }
+    #queue-panel .qp-item .stat.downloading { background: #1d3a52; color: var(--accent); }
+    #queue-panel .qp-item .stat.completed { background: #1c3317; color: var(--ok); }
+    #queue-panel .qp-item .stat.failed { background: #381c19; color: var(--bad); }
+    #queue-panel .qp-item .stat.cancelled { background: #26282e; color: var(--faint); }
+    #queue-panel .qp-item .stat.paused { background: #33301a; color: var(--warn); }
+    #queue-panel .qp-item .rm { border: none; background: none; color: var(--faint);
+      font-size: 12px; border-radius: 4px; padding: 0 3px; }
+    #queue-panel .qp-item .rm:hover { color: #fff; background: #2c3540; }
+    #queue-panel .qp-empty { color: var(--faint); font-size: 11.5px; padding: 10px; }
+    /* loading veil */
+    #loading {
+      position: absolute; inset: 0; z-index: 8;
+      display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 14px;
+      background: rgba(16, 20, 24, .72);
+    }
+    #loading.show { display: flex; }
+    #loading .spinner {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid var(--border); border-top-color: var(--accent);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading .msg { color: var(--dim); font-size: 13px; }
+
+    /* ---- copied toast ----------------------------------------------------- */
+    #toast {
+      position: fixed; z-index: 60; left: 50%; bottom: 34px;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--panel2); border: 1px solid var(--ok);
+      color: var(--text); font-size: 12.5px;
+      padding: 7px 14px; border-radius: 8px;
+      opacity: 0; pointer-events: none;
+      transition: opacity .18s, transform .18s;
+      max-width: 60ch; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast b { color: var(--ok); }
+
+    /* ---- popup (node press widget) ---------------------------------------- */
+    #popup {
+      position: fixed; z-index: 50;
+      width: 280px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.45);
+      display: none;
+      overflow: hidden;
+    }
+    #popup.show { display: block;
+      box-shadow: 0 12px 32px rgba(0,0,0,.45), 0 0 0 1px rgba(23,131,255,.35); }
+    #popup .head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; cursor: move;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    #popup .head img {
+      width: 40px; height: 40px; object-fit: cover; border-radius: 6px;
+      background: #0c0f13;
+    }
+    #popup .head .t { min-width: 0; }
+    #popup .head .title {
+      font-weight: 600; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #popup .head .artist { color: var(--dim); font-size: 12px;
+                           white-space: nowrap; overflow: hidden;
+                           text-overflow: ellipsis; }
+    #popup .head .close {
+      margin-left: auto; background: none; border: none; color: var(--dim);
+      font-size: 18px; cursor: pointer; padding: 0 4px;
+    }
+    #popup .head .close:hover { color: #fff; }
+    #popup .body { padding: 10px 12px 12px; font-size: 12.5px; }
+    #popup .row { display: flex; justify-content: space-between; gap: 12px;
+                  padding: 3px 0; }
+    #popup .row .k { color: var(--dim); }
+    #popup .row .v { text-align: right; overflow: hidden;
+                     text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+    #popup .placeholder {
+      margin-top: 8px; padding: 8px 10px;
+      background: #10151b; border: 1px dashed #333c47; border-radius: 6px;
+      color: #6d7885; font-size: 11.5px; font-style: italic;
+    }
+    #popup .actions { display: flex; gap: 8px; margin-top: 10px; }
+    #popup .actions button {
+      flex: 1; padding: 6px 0; font-size: 18px; line-height: 1;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      cursor: pointer;
+    }
+    #popup .actions button:hover { border-color: var(--accent); color: #fff; }
+    #popup .actions button:disabled { opacity: .38; cursor: default; }
+    #popup .actions button:disabled:hover {
+      border-color: var(--border); color: var(--text); background: var(--panel2);
+    }
+    #popup .actions button.blacklist { color: var(--dim); }
+    #popup .actions button.blacklist:hover {
+      background: #3a1d1a; border-color: var(--bad); color: var(--bad);
+    }
+    #popup .actions button.blacklist.active {
+      background: var(--bad); border-color: var(--bad); color: #fff;
+    }
+    #popup .actions button.blacklist.active:hover {
+      background: #d84a34; border-color: #d84a34; color: #fff;
+    }
+    #popup .actions button.primary { background: var(--accent);
+                                     border-color: var(--accent); color: #fff; }
+    /* 5th action: remove the node from the session (graph-relinking discard) */
+    #popup .actions button.discard { color: var(--dim); }
+    #popup .actions button.discard:hover {
+      background: #3a1d1a; border-color: var(--bad); color: var(--bad);
+    }
+    /* state badge */
+    .badge { padding: 1px 7px; border-radius: 8px; font-size: 10.5px;
+             font-weight: 600; letter-spacing: .3px; }
+    .badge.downloaded { background: #1c3317; color: var(--ok); }
+    .badge.previously_seen { background: #33301a; color: var(--warn); }
+    .badge.blacklisted { background: #381c19; color: var(--bad); }
+
+    /* ---- empty-session setup overlay (mixed sources) -------------------- */
+    /* A large, centered, rounded card frosted into the canvas. It blends the
+       app's palette (--panel/--border/--accent) with a translucent surface and
+       backdrop blur so it feels native rather than generic glassmorphism. It
+       stays anchored on an empty canvas (no ×, no click-outside dismiss). */
+    #setup-overlay {
+      position: absolute; inset: 0; z-index: 12;
+      display: none;
+      align-items: center; justify-content: center;
+      padding: 24px;
+      pointer-events: none;   /* card is pointer-events:auto below */
+    }
+    #setup-overlay.show { display: flex; }
+    #setup-overlay .so-card {
+      pointer-events: auto;
+      width: min(580px, calc(100vw - 64px));
+      max-height: calc(100vh - 150px);
+      overflow-y: auto; scrollbar-width: none;
+      background: rgba(23, 29, 36, .68);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(42, 50, 60, .9);
+      border-radius: 18px;
+      box-shadow: 0 26px 72px rgba(0, 0, 0, .55),
+                  inset 0 0 0 1px rgba(23, 131, 255, .05);
+      padding: 20px 20px 16px;
+    }
+    #setup-overlay .so-card::-webkit-scrollbar { display: none; }
+    #setup-overlay .so-title { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
+    #setup-overlay .so-title span { color: var(--accent); }
+    #setup-overlay .so-sub { color: var(--faint); font-size: 12px; margin: 3px 0 16px; }
+    .so-panel {
+      border: 1px solid var(--border); border-radius: 12px;
+      background: rgba(29, 36, 45, .5);
+      padding: 12px; margin-bottom: 12px;
+    }
+    .so-panel-title {
+      font-weight: 700; font-size: 12.5px; color: var(--text);
+      display: flex; align-items: center; gap: 8px; margin-bottom: 9px;
+    }
+    .so-panel-title .ic { color: var(--accent); font-size: 14px; }
+    .so-panel-title small {
+      color: var(--faint); font-weight: 400; font-size: 10.5px; margin-left: auto;
+    }
+    .so-rows { display: flex; flex-direction: column; gap: 6px; }
+    .so-row {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .so-row:focus-within { border-color: var(--accent); }
+    .so-row input {
+      flex: 1; min-width: 0; font: inherit; font-size: 12.5px;
+      background: transparent; color: var(--text);
+      border: none; padding: 8px 10px; outline: none; border-radius: 8px;
+    }
+    /* Dimmed placeholder for every source row (link / folder "…" hints and the
+       import picker's "No file chosen"). */
+    .so-row input::placeholder { color: var(--faint); }
+    /* The session-JSON import row is a normal editable text field (I-beam
+       cursor); the 📁 button on its right opens the in-app picker. */
+    .so-row .so-rm {
+      border: none; background: none; color: var(--faint);
+      font-size: 14px; padding: 4px 8px; border-radius: 6px; line-height: 1;
+      position: relative; right: 4px;   /* nudge the × 4px left of the row edge */
+    }
+    .so-row .so-rm:hover { color: var(--bad); background: #2c2430; }
+    /* shadowed / muted centered "+" row underneath a populated active row */
+    .so-ghost {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      border: 1px dashed #3b4552; border-radius: 8px;
+      background: rgba(255, 255, 255, .025); color: var(--faint);
+      font-size: 12px; padding: 7px 10px; cursor: pointer;
+    }
+    .so-ghost:hover { border-color: var(--accent); color: var(--dim); }
+    .so-ghost .plus { font-size: 13px; }
+    /* picked library track row: title and artist flow left-to-right, the
+       artist pinned right next to the track-name edge (not to the line's right
+       edge); only the title truncates, the artist stays readable. */
+    .so-lib {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+      /* keep the left padding for the title/artist, but no right padding so
+         the × sits at the same distance from the row edge as the YouTube/folder
+         rows (which have none) — the `right: 4px` on the button gives the gap */
+      padding: 7px 0 7px 10px;
+      overflow: hidden;
+    }
+    .so-lib .name {
+      flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; font-size: 12.5px;
+    }
+    .so-lib .meta {
+      flex: 0 0 auto;
+      color: var(--faint); font-size: 11px; white-space: nowrap;
+    }
+    .so-lib .so-rm {
+      /* same × as the link/folder rows, but pinned to the right edge of the
+         whole pick line (name + artist stay grouped on the left) */
+      margin-left: auto;
+      border: none; background: none; color: var(--faint);
+      font-size: 14px; padding: 4px 8px; border-radius: 6px; line-height: 1;
+      position: relative; right: 4px;   /* same 4px leftward nudge as the others */
+    }
+    .so-lib .so-rm:hover { color: var(--bad); background: #2c2430; }
+    /* inline library search picker */
+    .so-picker {
+      margin-top: 8px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--panel); overflow: hidden;
+    }
+    .so-picker .sp-search {
+      width: 100%; border: none; outline: none; background: var(--panel2);
+      color: var(--text); font: inherit; font-size: 12.5px; padding: 9px 10px;
+    }
+    /* the separator line under the search box only appears WITH results */
+    .so-picker .sp-list {
+      max-height: 170px; overflow-y: auto; scrollbar-width: none;
+      border-top: 1px solid var(--border);
+    }
+    .so-picker .sp-list::-webkit-scrollbar { display: none; }
+    .so-picker .sp-item { padding: 7px 10px; cursor: pointer; font-size: 12.5px; }
+    .so-picker .sp-item:hover { background: var(--panel2); }
+    .so-picker .sp-item small { display: block; color: var(--faint); font-size: 10.5px; }
+    .so-picker .sp-empty { color: var(--faint); font-size: 12px; padding: 9px 10px; }
+    /* footer / dynamic action button */
+    .so-foot { display: flex; justify-content: center; margin-top: 14px; }
+    #so-create {
+      background: var(--accent); border: 1px solid var(--accent); color: #fff;
+      border-radius: 999px; font-size: 13.5px; font-weight: 700;
+      padding: 10px 34px; letter-spacing: .3px;
+      box-shadow: 0 8px 24px rgba(23, 131, 255, .25);
+    }
+    #so-create:disabled {
+      background: var(--panel2); border-color: var(--border);
+      color: var(--faint); box-shadow: none; cursor: default;
+    }
+    #so-create:hover:not(:disabled) { filter: brightness(1.08); }
+    /* Folder-path browse button: the right-most control in its row, stretched
+       to the row's inner height and inset by the same 4px on the top, right and
+       bottom — so it sits flush inside the input's perimeter instead of
+       floating mid-row. */
+    .so-row .so-browse {
+      flex: 0 0 auto;
+      align-self: stretch;
+      margin: 4px 4px 4px 0;
+      min-width: 30px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border); background: var(--panel);
+      color: var(--dim); font-size: 13px; padding: 0;
+      border-radius: 7px; line-height: 1;
+    }
+    .so-row .so-browse:hover { color: var(--accent); border-color: var(--accent);
+                               background: #1d2a38; }
+
+    /* ---- in-app folder browser (OS-style directory picker) --------------- */
+    #fb-backdrop {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(8, 11, 14, .62);
+      display: none;
+    }
+    #fb-backdrop.show { display: block; }
+    /* Above the Settings modal (z-80) and every popover, so it stays clickable
+       even when launched from inside Settings. */
+    #folder-browser {
+      position: fixed; z-index: 95;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(540px, calc(100vw - 48px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+      display: none;
+      overflow: hidden;
+    }
+    #folder-browser.show { display: block; }
+    #folder-browser .fb-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    #folder-browser .fb-title { font-weight: 700; font-size: 14px; }
+    #folder-browser .fb-close {
+      margin-left: auto; background: none; border: none;
+      color: var(--dim); font-size: 17px; padding: 0 6px; border-radius: 5px;
+    }
+    #folder-browser .fb-close:hover { color: #fff; background: #2c3540; }
+    #folder-browser .fb-path {
+      display: flex; align-items: center; gap: 6px;
+      padding: 10px 12px;
+    }
+    #folder-browser .fb-path input {
+      flex: 1; min-width: 0; font: inherit; font-size: 12.5px;
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 7px 10px; outline: none;
+    }
+    #folder-browser .fb-path input:focus { border-color: var(--accent); }
+    #folder-browser .fb-path button {
+      background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 6px 10px; font-size: 12px;
+    }
+    #folder-browser .fb-path button:hover { border-color: var(--accent); color: #fff; }
+    #folder-browser .fb-path button:disabled { opacity: .4; cursor: default; }
+    #folder-browser .fb-list {
+      max-height: 300px; overflow-y: auto; scrollbar-width: none;
+      border-top: 1px solid var(--border); padding: 4px;
+    }
+    #folder-browser .fb-list::-webkit-scrollbar { display: none; }
+    #folder-browser .fb-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 6px; cursor: pointer;
+      font-size: 12.5px; color: var(--text);
+    }
+    #folder-browser .fb-item:hover { background: var(--panel2); }
+    #folder-browser .fb-item .ic { color: var(--accent); }
+    #folder-browser .fb-item .nm {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    /* files (only listed in file-picking mode, e.g. a session JSON) */
+    #folder-browser .fb-item.file .ic { color: var(--dim); }
+    #folder-browser .fb-item.file .sz {
+      margin-left: auto; color: var(--faint); font-size: 10.5px;
+      white-space: nowrap;
+    }
+    #folder-browser .fb-item.selected {
+      background: rgba(23, 131, 255, .16);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    #folder-browser .fb-item.selected .ic { color: var(--accent); }
+    #folder-browser .fb-empty { color: var(--faint); font-size: 12px; padding: 12px 10px; }
+    #folder-browser .fb-err { color: var(--bad); font-size: 12px; padding: 0 12px 6px; }
+    #folder-browser .fb-foot {
+      display: flex; justify-content: flex-end; gap: 8px;
+      padding: 10px 12px;
+      background: var(--panel2); border-top: 1px solid var(--border);
+    }
+    #folder-browser .fb-foot button {
+      background: var(--panel2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 7px; font-size: 12.5px; padding: 7px 14px;
+    }
+    #folder-browser .fb-foot button:hover { border-color: var(--accent); color: #fff; }
+    #folder-browser .fb-foot .fb-select {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    #folder-browser .fb-foot .fb-select:hover { filter: brightness(1.08); }
+
+    /* ---- in-page confirmation modals (bulk-expand + Clear All App Data +
+       delete session) ---------------------------------------------------
+       All dialogs share the same structure and classes (.ew-*), so every rule
+       below applies to each via the shared selector group. The clear-warn and
+       del-warn get a slightly wider box to fit the longer non-destructive
+       copy. */
+    #expand-warn-backdrop, #clear-warn-backdrop, #del-warn-backdrop {
+      position: fixed; inset: 0; z-index: 86;
+      background: rgba(8, 11, 14, .62);
+      display: none;
+    }
+    #expand-warn-backdrop.show, #clear-warn-backdrop.show,
+    #del-warn-backdrop.show { display: block; }
+    #expand-warn, #clear-warn, #del-warn {
+      position: fixed; z-index: 87;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(420px, calc(100vw - 48px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+      display: none;
+      overflow: hidden;
+    }
+    #clear-warn, #del-warn { width: min(440px, calc(100vw - 48px)); }
+    #expand-warn.show, #clear-warn.show, #del-warn.show { display: block; }
+    #expand-warn .ew-head, #clear-warn .ew-head, #del-warn .ew-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    #expand-warn .ew-title, #clear-warn .ew-title, #del-warn .ew-title {
+      font-weight: 700; font-size: 14px;
+    }
+    #expand-warn .ew-title b, #clear-warn .ew-title b,
+    #del-warn .ew-title b { color: var(--warn); }
+    #expand-warn .ew-close, #clear-warn .ew-close, #del-warn .ew-close {
+      margin-left: auto; background: none; border: none;
+      color: var(--dim); font-size: 17px; padding: 0 6px; border-radius: 5px;
+    }
+    #expand-warn .ew-close:hover, #clear-warn .ew-close:hover,
+    #del-warn .ew-close:hover { color: #fff; background: #2c3540; }
+    #expand-warn .ew-body, #clear-warn .ew-body, #del-warn .ew-body {
+      padding: 14px 16px; color: var(--text); font-size: 12.5px;
+    }
+    #expand-warn .ew-body p, #clear-warn .ew-body p, #del-warn .ew-body p {
+      margin: 0 0 8px;
+    }
+    #expand-warn .ew-body .ew-keys, #clear-warn .ew-body .ew-keys,
+    #del-warn .ew-body .ew-keys { color: var(--dim); }
+    #expand-warn .ew-body b, #clear-warn .ew-body b, #del-warn .ew-body b {
+      color: var(--warn);
+    }
+    #expand-warn .ew-primary, #clear-warn .ew-primary, #del-warn .ew-primary {
+      /* full content width minus the 16px side margins, so the button never
+         overhangs the dialog's right edge (100% + margins used to clip it) */
+      width: calc(100% - 32px);
+      background: var(--warn); border: 1px solid var(--warn);
+      color: #fff; border-radius: 9px; font-size: 13px; font-weight: 700;
+      padding: 10px 0; margin: 0 16px 14px; text-align: center;
+    }
+    #expand-warn .ew-primary:hover, #clear-warn .ew-primary:hover,
+    #del-warn .ew-primary:hover { filter: brightness(1.1); }
+    /* the delete-session title shows the session name in the warning colour */
+    #del-warn .ew-title b { white-space: nowrap; overflow: hidden;
+                             text-overflow: ellipsis; max-width: 16ch; }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <div class="logo">fyp2mp3<span>◆</span>graph</div>
+    <a class="btn-gh" id="btn-gh" href="https://github.com/Gog400/fyp2mp3"
+       target="_blank" rel="noopener" title="fyp2mp3 on GitHub">
+      <img src="/github-mark.svg" alt="GitHub"></a>
+    <button id="btn-refresh" title="Reload the graph from the backend">Refresh</button>
+    <button id="btn-export" title="Export this session as shareable fyp2mp3 session JSON">Export</button>
+    <span id="status"></span>
+    <span class="stats" id="stats"></span>
+    <button id="btn-settings" title="Settings — configure the app">⚙</button>
+  </div>
+
+  <div id="tabbar-row">
+    <div id="tabs"></div>
+    <button id="btn-new-tab" title="New session tab">+</button>
+    <button id="btn-sessions" title="All stored sessions">☰ sessions</button>
+  </div>
+
+  <!-- stored-sessions popover -->
+  <div class="popover" id="sess-pop">
+    <div class="ph">Stored sessions</div>
+    <div class="pb">
+      <input type="text" id="sess-search" placeholder="Filter sessions…">
+    </div>
+    <div id="sess-list-all" style="max-height:260px; overflow-y:auto"></div>
+  </div>
+
+  <div id="container">
+    <div id="loading"><div class="spinner"></div><div class="msg" id="loading-msg">loading…</div></div>
+
+    <!-- empty-session setup overlay: anchored on the canvas until the session
+         is populated (no close button, no click-outside dismiss) -->
+    <div id="setup-overlay">
+      <div class="so-card">
+        <div class="so-title">Start a <span>session</span></div>
+        <div class="so-sub">Seed this graph with any mix of YouTube links, library
+          tracks, or folders — or leave it empty and populate it later.</div>
+        <div class="so-panel">
+          <div class="so-panel-title">
+            <span class="ic">🔗</span> Paste YouTube link(s)
+            <small>URL or video id</small>
+          </div>
+          <div class="so-rows" id="so-links"></div>
+        </div>
+        <div class="so-panel">
+          <div class="so-panel-title">
+            <span class="ic">♪</span> Pick local library track(s)
+            <small>downloaded tracks</small>
+          </div>
+          <div class="so-rows" id="so-library"></div>
+        </div>
+        <div class="so-panel">
+          <div class="so-panel-title">
+            <span class="ic">📁</span> Add local folder path(s)
+            <small>scanned recursively</small>
+          </div>
+          <div class="so-rows" id="so-folders"></div>
+        </div>
+        <div class="so-panel">
+          <div class="so-panel-title">
+            <span class="ic">⇩</span> Import a fyp2mp3 session JSON
+            <small>a session exported by another user/install</small>
+          </div>
+          <div class="so-rows" id="so-import"></div>
+        </div>
+        <div class="so-foot">
+          <button id="so-create" disabled>Pick a source</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="hint">drag&nbsp;=&nbsp;pan&nbsp;·&nbsp;wheel&nbsp;=&nbsp;zoom&nbsp;·&nbsp;click&nbsp;node&nbsp;=&nbsp;details&nbsp;·&nbsp;hover&nbsp;=&nbsp;expand</div>
+  <div id="toast"></div>
+
+  <div id="popup">
+    <div class="head" id="popup-head">
+      <img id="popup-art" alt="">
+      <div class="t">
+        <div class="title" id="popup-title"></div>
+        <div class="artist" id="popup-artist"></div>
+      </div>
+      <button class="close" id="popup-close" title="Close">✕</button>
+    </div>
+    <div class="body" id="popup-body"></div>
+  </div>
+
+  <!-- selection tool: a quiet semi-transparent pill that appears while the
+       selection tool is on (S) or while nodes are selected -->
+  <div id="sel-float">
+    <button class="sf-main" id="sel-toggle" title="Selection tool (S) — click nodes in the graph to toggle">
+      <span class="sf-icon">☑</span>
+      <span class="sf-num" id="sel-counter">0</span>
+      <span class="sf-label">nodes selected</span>
+    </button>
+    <span class="sf-actions" id="sf-actions">
+      <button class="primary" id="sel-add" disabled
+              title="Enqueue the selected tracks (they download one at a time)"><span class="sf-btn-label">Add to Queue</span><span class="sf-bump" id="sel-add-n"></span></button>
+      <button class="primary" id="sel-expand" disabled
+              title="Expand the selected nodes (each generates the branching count from Settings)"><span class="sf-btn-label" id="sel-expand-label">Expand nodes</span><span class="sf-bump" id="sel-expand-n"></span></button>
+      <button id="sel-clear" disabled title="Drop the multi-select">Clear</button>
+    </span>
+  </div>
+  <div id="hint-sel">s&nbsp;=&nbsp;selection&nbsp;·&nbsp;a&nbsp;=&nbsp;select&nbsp;all&nbsp;·&nbsp;c&nbsp;=&nbsp;clear&nbsp;·&nbsp;d&nbsp;=&nbsp;queue&nbsp;·&nbsp;e&nbsp;=&nbsp;expand&nbsp;·&nbsp;f&nbsp;=&nbsp;focus&nbsp;·&nbsp;ctrl+f&nbsp;=&nbsp;focus</div>
+
+  <!-- search overlay (ctrl+f): a macOS-style frosted glass bar centered on
+       the screen that finds nodes already on the current graph by title /
+       artist. All matches are listed (5 rows visible, scroll for the rest);
+       Enter or a click focuses the node
+       with a smooth camera drift. Esc / click outside closes it. -->
+  <div id="search-overlay">
+    <div id="search-bar">
+      <div class="sb-field">
+        <span class="sb-icon">⌕</span>
+        <input id="search-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Search tracks or artists on this graph…">
+        <span class="sb-hint">Esc</span>
+      </div>
+      <div class="sb-list" id="search-list"></div>
+    </div>
+  </div>
+
+  <!-- bulk-expand confirmation: shown before expanding a large batch of
+       selected nodes (E hotkey / Expand nodes button). Esc cancels, Enter
+       expands. -->
+  <div id="expand-warn-backdrop"></div>
+  <div id="expand-warn">
+    <div class="ew-head">
+      <span class="ew-title">Expand <span id="ew-count">0</span> selected nodes?</span>
+      <button class="ew-close" id="ew-cancel" title="Cancel (Esc)">✕</button>
+    </div>
+    <div class="ew-body">
+      <p>Each selected node will branch into up to
+        <b id="ew-branches">8</b> new recommendations — this will queue a lot
+        of YouTube requests.</p>
+      <p class="ew-keys">Press <b>Enter</b> to expand or <b>Esc</b> to cancel.</p>
+    </div>
+    <button class="ew-primary" id="ew-ok"
+            title="Expand every selected node (Enter)">Expand</button>
+  </div>
+
+  <!-- Clear All App Data confirmation: shown before wiping every database
+       record. Esc cancels, Enter clears. Strict non-destructive — never touches
+       music files on disk. -->
+  <div id="clear-warn-backdrop"></div>
+  <div id="clear-warn">
+    <div class="ew-head">
+      <span class="ew-title">Clear all app data?</span>
+      <button class="ew-close" id="cw-cancel" title="Cancel (Esc)">✕</button>
+    </div>
+    <div class="ew-body">
+      <p>This deletes every database record: imported tracks, download-queue
+        entries, sessions, canvases and graphs.</p>
+      <p>Your local music files on disk will <b>NOT</b> be touched, moved or
+        deleted — this only clears application state so you can start fresh.</p>
+      <p class="ew-keys">Press <b>Enter</b> to clear or <b>Esc</b> to cancel.</p>
+    </div>
+    <button class="ew-primary" id="cw-ok"
+            title="Clear every database record (Enter)">Clear All Data</button>
+  </div>
+
+  <!-- Delete-session confirmation: shown before permanently deleting a stored
+       session (🗑 in the stored-sessions menu). Esc cancels, Enter deletes.
+       Only the session's graph is removed — the permanent registry is kept. -->
+  <div id="del-warn-backdrop"></div>
+  <div id="del-warn">
+    <div class="ew-head">
+      <span class="ew-title">Delete session <b id="dw-name"></b>?</span>
+      <button class="ew-close" id="dw-cancel" title="Cancel (Esc)">✕</button>
+    </div>
+    <div class="ew-body">
+      <p>This permanently deletes the session's graph and canvas.</p>
+      <p>Your saved tracks in the permanent registry (and any downloaded music
+        files on disk) are <b>NOT</b> affected.</p>
+      <p class="ew-keys">Press <b>Enter</b> to delete or <b>Esc</b> to cancel.</p>
+    </div>
+    <button class="ew-primary" id="dw-ok"
+            title="Delete this session permanently (Enter)">Delete Session</button>
+  </div>
+
+  <!-- download queue panel: floating right dock, always shows the counts in
+       the collapsible header; expand for controls, filters and the track list -->
+  <div id="queue-panel">
+    <div class="qp-head" id="qp-head" title="Download Queue — click to expand/collapse">
+      <span class="qp-spinner" title="A download is in progress"></span>
+      <span class="qp-title">Download Queue</span>
+      <span class="qp-counts" id="qp-counts" title="Downloaded · Queued · Failed">
+        <span class="c ok" id="qpc-ok">0</span>
+        <span class="c queued" id="qpc-queued">0</span>
+        <span class="c fail" id="qpc-fail">0</span>
+      </span>
+      <span class="qp-arrow" id="qp-arrow">▼</span>
+    </div>
+    <div class="qp-body" id="qp-body">
+      <div class="qp-controls">
+        <button id="qp-toggle" title="Pause the queue (the current download finishes), or resume it">Pause ⏸</button>
+        <button class="cancel" id="qp-cancel" title="Cancel every pending download">Cancel All</button>
+        <button class="retry" id="qp-retry" disabled
+                title="Retry every failed download (re-queue them for another attempt)">↻</button>
+        <button class="finder" id="qp-finder" disabled
+                title="Reveal the most recently downloaded track in your file manager">🗁</button>
+        <button class="dest" id="qp-dest-btn" title="Choose where the current batch is downloaded">
+          📁↓
+        </button>
+      </div>
+      <div class="qp-dest" id="qp-dest" style="display:none">
+        <input type="text" id="qp-dest-input" placeholder="/absolute/path/to/downloads"
+               title="Type a folder — it applies automatically · Enter saves right away">
+        <button id="qp-dest-browse" title="Browse for a folder">📁</button>
+      </div>
+      <div class="qp-filters">
+        <button class="qp-filter active" data-filter="all">All</button>
+        <button class="qp-filter" data-filter="completed">Downloaded</button>
+        <button class="qp-filter" data-filter="queued">Queued</button>
+        <button class="qp-filter" data-filter="failed">Failed</button>
+      </div>
+      <div id="qp-sched-hint" style="display:none"
+           title="The backend runs ONE YouTube task at a time (priority gate): interactive actions run between queue tracks"></div>
+      <div class="qp-list" id="qp-list"></div>
+    </div>
+  </div>
+
+  <!-- in-app folder browser: OS-style directory picker (local server lists
+       real subdirectories, so it returns genuine absolute paths) -->
+  <div id="fb-backdrop"></div>
+  <div id="folder-browser">
+    <div class="fb-head">
+      <span class="fb-title" id="fb-title">📁 Choose a folder</span>
+      <button class="fb-close" id="fb-close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="fb-path">
+      <button id="fb-up" title="Up one level">⬆</button>
+      <input type="text" id="fb-input" placeholder="Type a path or browse…"
+             title="Absolute path">
+      <button id="fb-go" title="Open this path">Open</button>
+    </div>
+    <div class="fb-list" id="fb-list"></div>
+    <div class="fb-err" id="fb-err"></div>
+    <div class="fb-foot">
+      <button id="fb-cancel">Cancel</button>
+      <button class="fb-select" id="fb-select">Use this folder</button>
+    </div>
+  </div>
+
+  <!-- settings modal: centered, dimmed backdrop (gear ⚙ in the top bar) -->
+  <div id="settings-backdrop"></div>
+  <div id="settings-modal">
+    <div class="sm-head">
+      <span class="sm-title">Settings</span>
+      <button class="sm-close" id="sm-close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="sm-body" id="sm-body">
+      <!-- sections are rendered by app.js (schema-driven) -->
+      <div id="sm-sections"></div>
+    </div>
+    <div class="sm-foot">
+      <span id="sm-save-state"></span>
+      <button id="sm-restore" title="Reset every setting back to its default value">Restore to Defaults</button>
+    </div>
+  </div>
+
+  <!-- export modal: shareable session JSON (Export button in the top bar) -->
+  <div id="export-backdrop"></div>
+  <div id="export-modal">
+    <div class="xm-head">
+      <span class="xm-title">Export session</span>
+      <button class="xm-close" id="xm-close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="xm-body">
+      <div class="xm-session" id="xm-session"></div>
+      <label class="xm-opt">
+        <input type="checkbox" id="xm-downloaded">
+        <span><span class="t">Only downloaded tracks</span>
+          <span class="d">Share just the tracks this install already has on disk.</span></span>
+      </label>
+      <label class="xm-opt">
+        <input type="checkbox" id="xm-exclude-blacklisted" checked>
+        <span><span class="t">Exclude blacklisted tracks</span>
+          <span class="d">Keep the dislike list out of the shared file.</span></span>
+      </label>
+      <div class="xm-summary" id="xm-summary"></div>
+    </div>
+    <div class="xm-foot">
+      <span class="spacer"></span>
+      <button class="xm-ghost" id="xm-cancel">Cancel</button>
+      <button class="xm-primary" id="xm-download">Export JSON</button>
+    </div>
+  </div>
+
+  <script src="/vendor/dagre.min.js"></script>
+  <script src="/vendor/g6.min.js"></script>
+  <!-- ?v= cache-busts app.js so node-artwork/layout edits are always picked up -->
+  <script src="/app.helpers.js?v=1"></script>
+  <script src="/app.js?v=51"></script>
+</body>
+</html>

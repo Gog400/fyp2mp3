@@ -1,0 +1,156 @@
+# fyp2mp3 example configuration.
+# Copy to config.yaml and edit, or set the equivalent FYP2MP3_* env vars.
+# Only the anti-bot options below are worth touching for most people.
+
+# --- identity / anti-bot --------------------------------------------------
+# A signed-in browser session helps with age/region-gated videos. Use the
+# browser you are actually signed into YouTube with - cookies are read from its
+# live profile, nothing is uploaded anywhere. Platform examples:
+#
+#   Windows:  cookies_from_browser: "chrome"
+#             cookies_from_browser: "edge"
+#   macOS:    cookies_from_browser: "chrome"      # or "safari", "firefox"
+#   Linux:    cookies_from_browser: "chromium"    # or "chrome", "firefox"
+#
+# An explicit profile path is only needed for a non-default one, e.g.
+#   "chromium:~/snap/chromium/common/chromium/Default"                 (Linux)
+#   "chrome:C:\\Users\\you\\AppData\\Local\\Google\\Chrome\\User Data\\Default"  (Windows)
+#
+# Default: none (anonymous extraction).
+cookies_from_browser: null
+# Or a Netscape-format cookies.txt exported from your browser (mutually
+# exclusive with cookies_from_browser):
+# cookies_file: "~/cookies.txt"
+
+# Optional proxy for your IP-reputation layer (a local SOCKS5 or HTTP proxy).
+# Default: direct connection. Anything you already run will do, e.g.
+# proxy: "socks5://127.0.0.1:1080"
+proxy: null
+
+
+# Player client used for extraction. Pin to a single, stable client to avoid
+# "platform rounding" / client-mismatch issues. `tv_downgraded` mirrors yt-dlp's
+# default and returns the full, standard format set (proven to work with the
+# current yt-dlp build). `ios` / `web_embedded` can return no selectable formats
+# for some auto-generated / slowed remix tracks.
+player_clients: ["tv_downgraded"]
+
+# Fallback player platform(s) if your pinned client can't select a format for a
+# video. Keep ONE for a single, low-request fallback (recommended); set a LIST
+# to round-trip through them in order (more chances, but each is another
+# YouTube extraction request). You'll see a disclaimer when a fallback is used.
+fallback_platform: ["tv_downgraded"]
+
+# Authenticated Proof-of-Origin token, if you generate one (advanced).
+po_token: null
+
+# Fetch yt-dlp's external JavaScript challenge-solver. Needed to solve YouTube
+# JS/n challenges and get real audio formats. Recommended upstream setting.
+remote_components: ["ejs:github"]
+
+# Optional User-Agent override (auto if null).
+user_agent: null
+
+# --- persistent database --------------------------------------------------
+# The single canonical SQLite file backing the graph + permanent registry.
+# Default: <repo>/fyp2mp3.db in a source checkout, otherwise the per-user data
+# dir (Windows %LOCALAPPDATA%\fyp2mp3, macOS ~/Library/Application Support/fyp2mp3,
+# Linux ~/.local/share/fyp2mp3). Override with a path here or FYP2MP3_DB_PATH.
+# All CLI sessions share it.
+# db_path: "~/Music/fyp2mp3.db"
+
+# --- output / audio -------------------------------------------------------
+output_dir: "~/Music"
+# Filename template. Keeping the video id in brackets ("Title [VIDEOID].ext")
+# means every file remains recoverable for `retag` via its filename, even
+# before the embedded metadata is read.
+outtmpl: "%(title)s [%(id)s].%(ext)s"
+# Always prefer audio-only streams (never download a big video just for audio).
+# Falls back to best audio + LOWEST video, then best.
+format: "bestaudio[protocol^=http]/bestaudio/bestaudio+worstvideo/best"
+audio_format: "mp3"
+audio_quality: 0               # 0 = best VBR quality; from 0 (best) to 9 (worst)
+# Keep non-ASCII (Russian, etc.) titles intact in filenames. The video id
+# stays in the name so files stay recoverable for `retag`.
+restrict_filenames: false
+write_thumbnail: false
+embed_metadata: true
+# Embed the YouTube video thumbnail as the MP3 cover art (fetched via proxy).
+embed_artwork: true
+
+# --- graph expansion ------------------------------------------------------
+# How many child nodes are generated when a node is expanded (the "branching
+# count"). The Settings modal's Node Expansion control adjusts this live;
+# the backend also falls back to it when an expand request omits `count`.
+branching_count: 8
+# Warn before expanding a large batch of selected nodes at once (the E hotkey /
+# "Expand nodes" button in the selection tool). expand_warning_enabled toggles
+# the confirmation; expand_warning_threshold is the node count that triggers it
+# (warn when the number of selected nodes >= threshold).
+expand_warning_enabled: true
+expand_warning_threshold: 100
+# Zoom level-of-detail cut-offs for the graph canvas. Full detail draws the
+# artwork + title + artist; medium draws artwork + the centered track title
+# only; below medium only the colour-coded card is drawn. Node switches at
+# zoom >= lod_full_detail_zoom (full) and zoom >= lod_medium_detail_zoom
+# (medium).
+lod_full_detail_zoom: 0.68
+lod_medium_detail_zoom: 0.24
+# Font size (px) of the single centered track name drawn at the medium LOD
+# tier (independent of the full-detail card text so it stays readable while
+# zoomed out).
+lod_medium_text_size: 16.0
+# Recover missing artists. Recommendation pulls often return a title without an
+# artist; when enabled the backend fills it in from the video's own metadata
+# (structured music credits, the description's "Provided to YouTube by ..." /
+# "Music in this video" block, official-artist channels). Each recovered track
+# costs one non-downloading metadata request, which runs through the same
+# scheduler slot + request-delay gate as downloads.
+artist_enrichment_enabled: true
+# Tracks checked per recovery pass (one paced request each).
+artist_enrichment_max_per_run: 5
+# Longest allowed track (seconds) when expanding a node's recommendations.
+# Candidates longer than this (mixes / live DJ sets) are auto-discarded for the
+# session and replaced by the next qualifying track pulled from the PARENT's
+# recommendation queue. 0 / null = no limit. Default: 420 (7 minutes).
+max_track_duration_seconds: 420
+
+# --- throttling / politeness ---------------------------------------------
+# This is THE single knob that paces every request to YouTube: downloads,
+# radio-mix extraction, searches, per-video metadata fetches and thumbnail
+# fetches all wait until at least this many seconds have passed since the last
+# request (enforced by the atomic gate in src/fyp2mp3/throttle.py). It is clamped to
+# a hard safety net (1s..30s) so a mistyped value can neither hammer YouTube
+# nor stall a batch.
+delay_between_requests: 4.0    # seconds between ANY two YouTube requests
+# Explicit pause between two DOWNLOADS (queue tracks / batch items), on top of
+# the per-request gate above. 0 = off (tracks start back-to-back). A value of
+# 10.0 stretches a 100-track queue by ~10s per track. Every actual wait is
+# drawn from [base - jitter, base + jitter] so it's never the exact number.
+delay_between_downloads_seconds: 0.0
+delay_between_downloads_jitter_seconds: 0.2   # ± drift (e.g. 10 ±0.2)
+limit_rate: "1M"             # download speed cap, e.g. "800K", "1M", "5M"
+max_downloads_per_run: 100    # hard stop after this many downloads per run (0 = unlimited)
+
+# --- request scheduler -----------------------------------------------------
+# ONE YouTube task runs at a time (the priority gate in src/fyp2mp3/scheduler.py).
+# Interactive actions (node Expand) outrank single downloads, which outrank the
+# background download queue, which outranks passive metadata/artwork fetches.
+# This knob is only how long a task may WAIT in that queue before giving up.
+# Generous so an Expand can wait out one active track download. 0 = fail
+# immediately when the gate is busy.
+scheduler_max_wait_seconds: 300.0
+
+# --- retries --------------------------------------------------------------
+retries: 3
+fragment_retries: 10
+retry_backoff_base: 10.0      # first retry sleeps this many seconds
+retry_backoff_max: 30.0      # ...capped here (exponential backoff)
+
+verbose: false
+
+# --- terminal UI -----------------------------------------------------------
+# Rich/colorful interactive output (ASCII banner, per-file progress bar,
+# fancy download report). Set to false for LLM/automation so output stays
+# minimal, parseable, and does not bloat the model context with visuals.
+ux: true
