@@ -92,16 +92,23 @@ def test_missing_config_file_env_is_tolerated(monkeypatch):
       "a repo-local config.yaml is auto-loaded when no --config / env is set",
       "config", "positive", "regression")
 def test_auto_discovers_repo_config_yaml(monkeypatch, tmp_path):
-    import fyp2mp3.config as C
-    # Fake the module's location to a repo root that has a config.yaml, proving
-    # auto-discovery picks it up instead of silently falling back to defaults.
+    import fyp2mp3.paths as P
+    # Auto-discovery searches paths.config_candidates(): cwd first, then the
+    # checkout root (see paths.source_root). Point the checkout root at a temp
+    # dir holding a config.yaml and chdir to an empty dir, so the repo-local
+    # file is the only candidate — the test must not depend on the developer's
+    # own (gitignored) ./config.yaml being picked up from the cwd.
     repo = tmp_path / "repo"
-    (repo / "src" / "fyp2mp3").mkdir(parents=True)
+    repo.mkdir()
     (repo / "config.yaml").write_text(
         "player_clients: [\"tv_downgraded\"]\nfallback_platform: [\"tv_downgraded\"]\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(C, "__file__", str(repo / "src" / "fyp2mp3" / "config.py"))
+    workdir = tmp_path / "cwd"
+    workdir.mkdir()
+    monkeypatch.setattr(P, "source_root", lambda: repo)
+    monkeypatch.chdir(workdir)
     monkeypatch.delenv("FYP2MP3_CONFIG", raising=False)
     cfg = load_config()
     assert cfg["player_clients"] == ["tv_downgraded"], cfg["player_clients"]
+    assert cfg["fallback_platform"] == ["tv_downgraded"], cfg["fallback_platform"]

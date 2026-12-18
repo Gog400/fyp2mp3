@@ -538,9 +538,17 @@ def test_worker_no_delay_by_default(tmp_path):
     Q.enqueue(cfg, ["trackAAAAA1", "trackBBBBB2"])
     w = Q.QueueWorker(cfg, download_fn=FakeDL("ok"), poll_interval=0.001)
     t0 = time.monotonic()
+    r1 = w._tick()
+    assert r1["claimed"] == 1
+    # With no pause configured the computed wait is exactly 0 and no future
+    # claim time is set: the next tick must not sleep (checked directly here
+    # rather than by a tight wall-clock bound, which is flaky on Windows CI).
+    assert r1["next_delay"] == 0.0
+    assert w._next_claim_at <= time.monotonic()
     assert w._tick()["claimed"] == 1
-    assert w._tick()["claimed"] == 1
-    assert time.monotonic() - t0 < 0.15      # no 0.2s+ pause baked in
+    # Loose backstop for a hard-coded sleep in the worker; the assertions above
+    # are the real check. 1.5s of slack keeps this safe on loaded CI runners.
+    assert time.monotonic() - t0 < 1.5
     assert "next_delay" not in w._tick()     # empty queue -> nothing
 
 
