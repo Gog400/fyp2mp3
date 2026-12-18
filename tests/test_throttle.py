@@ -71,13 +71,17 @@ def test_first_request_does_not_wait(monkeypatch):
 def test_gate_spaces_consecutive_requests(monkeypatch):
     T.reset_gate_stats()
     monkeypatch.setattr(T, "MIN_DELAY_BETWEEN_REQUESTS", 0.0)
-    cfg = {T.CFG_KEY: 0.05}
+    # 0.25s (not 0.05s): the gate only sleeps the *remainder* of the window, so
+    # per-call overhead shrinks the measured wait. A delay well above that
+    # overhead keeps the elapsed-time assertion valid on slow runners too.
+    cfg = {T.CFG_KEY: 0.25}
     T.guard_youtube_request(cfg)  # first call: no wait
     t0 = time.monotonic()
-    waited = T.guard_youtube_request(cfg)  # second call must wait ~0.05s
+    waited = T.guard_youtube_request(cfg)  # second call must wait ~0.25s
     elapsed = time.monotonic() - t0
-    assert waited == 0.05
-    assert elapsed >= 0.045, f"gate returned after only {elapsed:.3f}s"
+    assert waited == 0.25
+    assert elapsed >= 0.2, f"gate returned after only {elapsed:.3f}s"
+    assert T.gate_stats()["min_gap"] >= 0.25 - 1e-6
 
 
 @case("throttle.stats.counts-and-waits",
@@ -86,16 +90,21 @@ def test_gate_spaces_consecutive_requests(monkeypatch):
 def test_stats_record_actual_timings(monkeypatch):
     T.reset_gate_stats()
     monkeypatch.setattr(T, "MIN_DELAY_BETWEEN_REQUESTS", 0.0)
-    cfg = {T.CFG_KEY: 0.04}
-    time.sleep(0.05)  # clear the reset window so the 1st call doesn't wait
-    waited0 = T.guard_youtube_request(cfg)  # 1st: no/minimal wait
-    T.guard_youtube_request(cfg)  # 2nd: waits ~0.04
+    # The reliable invariant is the inter-request gap (>= delay by
+    # construction). Measured sleeps may overshoot on a loaded runner, and
+    # per-call overhead can shorten the wait, so `avg <= delay` (asserted here
+    # before) is not a real contract.
+    cfg = {T.CFG_KEY: 0.25}
+    time.sleep(0.3)  # let the reset window elapse so the 1st call does not wait
+    T.guard_youtube_request(cfg)  # 1st: no wait
+    T.guard_youtube_request(cfg)  # 2nd: waits out the rest of the 0.25s window
     s = T.gate_stats()
     assert s["requests"] == 2
-    assert s["effective_delay"] == 0.04
-    assert s["waited"] >= 0.035
-    assert 0.0 <= s["avg"] <= 0.04
-    assert s["max"] >= 0.035
+    assert s["effective_delay"] == 0.25
+    assert s["min_gap"] >= 0.25 - 1e-6
+    assert s["max"] >= 0.1  # a real wait was recorded for the 2nd call
+    assert s["waited"] >= s["max"]
+    assert 0.0 < s["avg"] <= s["max"]
 
 
 @case("throttle.stats.reset",
