@@ -753,6 +753,36 @@ python -m pytest tests/ --ignore=tests/test_e2e.py -q
 `tests/steps.py` holds the shared fixtures, runners and assertions; the report
 lists each case with inline tracebacks for failures.
 
+#### Continuous integration (Linux + macOS + Windows)
+
+`.github/workflows/tests.yml` runs the whole offline suite on
+**ubuntu-latest, macos-latest and windows-latest** for Python **3.11 and 3.14**
+(6 jobs, plus a `run_tests.sh` wrapper job on Ubuntu), so a change that works
+on Linux is verified to behave the same on the other platforms. It triggers on
+every push to `master` and every pull request, and can be run on demand:
+
+- In the browser: **Actions → tests → Run workflow**. The inputs let you pick
+  the runner OSes / Python versions (JSON arrays) and tick `e2e` to also run
+  the real-YouTube suite.
+- From a terminal with [`gh`](https://cli.github.com/):
+
+  ```bash
+  gh workflow run tests.yml                       # full matrix
+  gh workflow run tests.yml -f os='["windows-latest"]' -f python='["3.14"]'
+  gh workflow run tests.yml -f e2e=true           # include tests/test_e2e.py
+
+  gh run watch                                    # live progress of the latest run
+  gh run list --workflow tests.yml                # recent runs
+  gh run view <run-id> --log-failed               # failure details
+  gh run download <run-id>                        # per-OS test reports
+  ```
+
+Each job uploads the Markdown report (`tests/reports/test_report.md`) as the
+artifact `test-report-<os>-py<version>`, and its summary prints the pass/fail
+counts plus any failure tracebacks under the run's **Summary** tab. The
+`e2e` input defaults to off: like locally, the end-to-end suite only runs with
+`FYP2MP3_E2E=1` because it hits real YouTube.
+
 ### Roadmap
 
 The finder currently uses YouTube's radio mix (`RD<video_id>`) and `ytsearch`.
